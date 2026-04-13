@@ -1,0 +1,141 @@
+---
+import "../styles/global.css";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta name="generator" content={Astro.generator} />
+    <title>Astro Basics</title>
+  </head>
+  <body>
+    <div
+      class="fixed top-4 left-4 bg-blue-500 shadow px-4 py-2 rounded-xl text-sm font-semibold"
+    >
+      Usuarios conectados: <span id="userCount">0</span>
+    </div>
+    <slot />
+    <script src="http://localhost:3000/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io("http://localhost:3000");
+
+      const cursors = {};
+
+      const randomColor = () => {
+        const colors = ["red", "blue", "green", "purple", "orange", "pink"];
+        return colors[Math.floor(Math.random() * colors.length)];
+      };
+
+      const randomShape = () => {
+        const shapes = ["circle", "square", "triangle"];
+        return shapes[Math.floor(Math.random() * shapes.length)];
+      };
+
+      const username = prompt("Tu nombre:") || "Anon";
+
+      const user = {
+        name: username,
+        color: randomColor(),
+        shape: randomShape(),
+      };
+
+      socket.on("connect", () => {
+        socket.emit("join", user);
+      });
+
+      socket.on("users_update", (count) => {
+        document.getElementById("userCount").textContent = count;
+      });
+
+      let lastEmit = 0;
+      const THROTTLE_MS = 50;
+
+      document.addEventListener("mousemove", (e) => {
+        const now = Date.now();
+
+        if (now - lastEmit > THROTTLE_MS) {
+          lastEmit = now;
+
+          socket.emit("cursor_move", {
+            x: e.clientX,
+            y: e.clientY,
+          });
+        }
+      });
+
+      function createCursor({ id, name, color, shape }) {
+        const wrapper = document.createElement("div");
+        wrapper.style.position = "fixed";
+        wrapper.style.pointerEvents = "none";
+        wrapper.style.zIndex = "9999";
+        wrapper.style.display = "flex";
+        wrapper.style.flexDirection = "column";
+        wrapper.style.alignItems = "center";
+
+        const cursor = document.createElement("div");
+
+        cursor.style.width = "14px";
+        cursor.style.height = "14px";
+        cursor.style.background = color;
+
+        if (shape === "circle") {
+          cursor.style.borderRadius = "50%";
+        } else if (shape === "square") {
+          cursor.style.borderRadius = "2px";
+        } else if (shape === "triangle") {
+          cursor.style.width = "0";
+          cursor.style.height = "0";
+          cursor.style.borderLeft = "7px solid transparent";
+          cursor.style.borderRight = "7px solid transparent";
+          cursor.style.borderBottom = `14px solid ${color}`;
+          cursor.style.background = "transparent";
+        }
+
+        const label = document.createElement("span");
+        label.textContent = name;
+        label.style.fontSize = "12px";
+        label.style.color = color;
+        label.style.marginTop = "2px";
+        label.style.whiteSpace = "nowrap";
+
+        wrapper.appendChild(cursor);
+        wrapper.appendChild(label);
+
+        document.body.appendChild(wrapper);
+
+        cursors[id] = wrapper;
+        return wrapper;
+      }
+
+      socket.on("cursor_move", (data) => {
+        let cursor = cursors[data.id];
+
+        if (!cursor) {
+          cursor = createCursor(data);
+        }
+
+        cursor.style.transform = `translate(${data.x}px, ${data.y}px)`;
+      });
+
+      socket.on("user_disconnect", (id) => {
+        if (cursors[id]) {
+          cursors[id].remove();
+          delete cursors[id];
+        }
+      });
+    </script>
+  </body>
+</html>
+
+<style>
+  html,
+  body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+  }
+</style>
